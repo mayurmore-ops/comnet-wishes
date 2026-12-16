@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=Edge">
+<meta name="color-scheme" content="light">
+<title>Wishes</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script src="xlsx.full.min.js"></script>
+<style>
+:root{color-scheme:light}
+html,body{background:#ffffff;color:#23221c}
+body{font-family:Segoe UI,Arial,sans-serif;font-size:13px;margin:0;padding:8px}
+h3{margin:4px 0 6px;font-size:16px}h4{margin:14px 0 4px}
+.tabs button{border:1px solid #ccc;background:#fff;color:#23221c;padding:6px 10px;cursor:pointer;font-size:13px}
+.tabs button.on{background:#4D4B40;color:#fff;border-color:#4D4B40}
+.sec{display:none;margin-top:8px}.sec.on{display:block}
+.row{display:flex;gap:6px;align-items:flex-start;border-bottom:1px solid #ddd;padding:6px 0}.rt{flex:1}
+.mut{color:#6b6a5e;font-size:12px}.ok{color:#2e7d32}.er{color:#c62828}
+#msg{margin:6px 0;font-weight:600}
+input[type=text],input[type=number],textarea{width:96%;padding:5px;border:1px solid #bbb;background:#fff;color:#23221c;font:inherit}
+label{display:block;margin-top:8px}label.ck{display:block}
+button.big{width:100%;margin:10px 0 4px;padding:10px;background:#4D4B40;color:#fff;border:0;cursor:pointer;font-size:14px;font-weight:600}
+button.sm{padding:4px 8px;background:#D7DF23;color:#23221c;border:0;cursor:pointer;font-size:12px}
+button.sec2{padding:6px 10px;margin:4px 4px 4px 0;background:#fff;color:#23221c;border:1px solid #bbb;cursor:pointer;font-size:12px}
+select{width:98%;padding:5px;background:#fff;color:#23221c;border:1px solid #bbb;font:inherit}
+button.sw{width:24px;height:24px;border:1px solid #888;margin:3px 4px 3px 0;cursor:pointer;vertical-align:middle;padding:0;font-size:11px;color:#555}
+#pv{zoom:0.5;border:1px solid #ccc;margin:6px 0;background:#fff;overflow:hidden}
+img.pv{max-width:100%;border:1px solid #ccc;margin-top:4px}
+</style>
+</head>
+<body>
+<h3>&#127874; Wishes</h3>
+<div id="msg"></div>
+<div class="tabs"><button class="on" data-t="1">Today</button><button data-t="2">Data</button><button data-t="3">Settings</button></div>
+
+<div id="s1" class="sec on">
+  <div id="inf" class="mut"></div>
+  <div id="list"></div>
+  <label>CC (comma separated emails)</label><input type="text" id="cc">
+  <label class="ck"><input type="checkbox" id="mg"> Also CC reporting manager</label>
+  <label class="ck"><input type="checkbox" id="tm" checked> Test mode: mails only to my own email</label>
+  <div id="tel"><label>My email for testing</label><input type="text" id="te"></div>
+  <div id="warn" class="er" style="display:none">Test mode is OFF: mails go to the real employees.</div>
+  <label class="ck"><input type="checkbox" id="ms" checked> Mark as Sent after opening</label>
+  <button class="big" id="go">Open mails for ticked people</button>
+  <div class="mut">Each mail opens as a draft with the picture inside. Check it and press Send.</div>
+</div>
+
+<div id="s2" class="sec">
+  <div class="mut">Excel columns (first sheet): Emp ID, Name, Email, DOB, DOJ. Optional: Department, Manager Email. Text dates like 15-03-1992 are read as day-month-year.</div>
+  <p><input type="file" id="xf" accept=".xlsx,.xls,.csv"></p>
+  <label class="ck"><input type="checkbox" id="off"> Mark people NOT in this file as inactive (tick only if the file has ALL current employees)</label>
+  <button class="big" id="imp">Import into database</button>
+  <div id="cnt" class="mut"></div>
+  <h4>Testing tools</h4>
+  <div class="mut">Test data has birthdays and anniversaries for today and the next 3 days. Emails use example.com.</div>
+  <button class="sec2" id="lt">Load test data</button><button class="sec2" id="rt">Remove test data</button><button class="sec2" id="cs">Clear Sent history</button>
+</div>
+
+<div id="s3" class="sec">
+  <div class="mut">Mail text, colours and layout. Save, then use the sample buttons at the bottom to see the result.</div>
+  <div id="sf"></div>
+  <button class="big" id="ss">Save settings</button>
+  <button class="sec2" id="rs">Reset text and look to defaults</button>
+  <h4>Preview your mail look</h4>
+  <div class="mut">The preview is shrunk to fit and is only close to the real look. The sample buttons open a real draft in Outlook, addressed to your test email from the Today tab.</div>
+  <button class="sec2" id="pb">Preview birthday</button><button class="sec2" id="pa">Preview anniversary</button>
+  <div id="pv"></div>
+  <button class="sec2" id="sb">Open sample birthday mail</button><button class="sec2" id="sa">Open sample anniversary mail</button>
+  <h4>Images</h4>
+  <div class="mut">Cake picture: <b>cake.png</b> on GitHub. Anniversary pictures: <b>1.png</b> to <b>100.png</b>. Replace a file on GitHub (same name) to change it.</div>
+  <img class="pv" id="ci" width="200" alt="cake">
+  <label>Preview year</label><input type="number" id="pn" min="1" max="100" value="5">
+  <img class="pv" id="pi" width="200" alt="year">
+  <div id="pm" class="er"></div>
+</div>
+
+<div class="mut" style="margin-top:12px">All employee data stays in this Outlook on this computer. It is not on GitHub.</div>
+
+<script>
+var BASE = location.href.split('?')[0].replace(/[^\/]*$/, '').replace(/\/$/, '');
+var KEY = 'wm_oa1', S = { emps: [], sent: {}, cfg: {} }, EVL = [];
+var DEF = {
+  cc: '', test: '', ver: '',
+  bsub: 'Happy Birthday {name}...!!!',
+  bmsg: '[A]Dear {name}\n[B]On behalf of the entire COMnet Family,\n[A]Wish you a HAPPY BIRTHDAY \u2026!!!\n[B]May you have many more years of happiness and success ahead\u2026!!!',
+  asub: 'Happy {ordinal} Year Work Anniversary  {name} ( {department} Department )...!!!',
+  amsg: '[A]Dear {name}\n[A]Congratulations for completing\n[A]{years_text}\n[A]with us.\n[C]in {department} Department\n\nWe as a \u201cCOMnet\u201d wanted to take a moment to extend warmest congratulations to you on your {ordinal} work anniversary with us! It\u2019s hard to believe how quickly time flies, but it\u2019s been an incredible journey with you so far.\n\nOver the past {years_text}, your dedication has not gone unnoticed.\n\nWe have no doubt that you will continue to achieve great things in the years to come. As we celebrate this milestone together, we want to express our heartfelt gratitude for everything you do.\nPlease know that your efforts are deeply appreciated, and we are lucky to have you as part of our team. Here\u2019s to many more successful years ahead!\n\nOnce again, congratulations on your {years_text} work anniversary, and thank you for all that you do',
+  sgn: 'Thanks & Regards,\nHR Team\nCOMnet Solutions Pvt. Ltd.',
+  ali: 'center', mw: '100%', pw: '250', mbg: '',
+  cA: '#BF9000', cB: '#000000', cC: '#548235',
+  hf: 'Monotype Corsiva', hz: '18', hcap: 'n', hbold: 'n', hital: 'n',
+  apw: '600', ahf: 'Monotype Corsiva', ahz: '18', ahcap: 'y', ahbold: 'n', ahital: 'n',
+  bf: 'Calibri', bz: '10', bc: '#000000', bi: 'y',
+  sf: 'Calibri', sz: '11', sc: '#1F497D', sa: 'left'
+};
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function trim(s) { return String(s).replace(/^\s+|\s+$/g, ''); }
+function msg(t, ok) { var m = $('msg'); m.innerHTML = esc(t); m.className = ok ? 'ok' : 'er'; }
+function load() {
+  try { var r = localStorage.getItem(KEY); if (r) { var o = JSON.parse(r); S.emps = o.emps || []; S.sent = o.sent || {}; S.cfg = o.cfg || {}; } } catch (e) {}
+  for (var k in DEF) { if (S.cfg[k] === undefined) S.cfg[k] = DEF[k]; }
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { msg('Could not save data in this Outlook.', 0); return false; } }
+function splitMail(t) { var a = String(t).replace(/;/g, ',').split(','), o = [], i; for (i = 0; i < a.length; i++) { if (trim(a[i])) o.push(trim(a[i])); } return o; }
+function uniq(a) { var o = [], i; for (i = 0; i < a.length; i++) { if (o.indexOf(a[i]) < 0) o.push(a[i]); } return o; }
+
+/* ---------- dates ---------- */
+function leap(y) { return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0); }
+function occ(m, d, y) { if (m === 2 && d === 29 && !leap(y)) d = 28; return y + '-' + pad(m) + '-' + pad(d); }
+function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function pd(v) {
+  var y, m, d, t, a;
+  if (Object.prototype.toString.call(v) === '[object Date]') { t = new Date(v.getTime() + 43200000); y = t.getFullYear(); m = t.getMonth() + 1; d = t.getDate(); }
+  else if (typeof v === 'number') { t = new Date(Math.round((v - 25569) * 86400000)); y = t.getUTCFullYear(); m = t.getUTCMonth() + 1; d = t.getUTCDate(); }
+  else {
+    v = trim(v); a = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(v);
+    if (a) { y = +a[1]; m = +a[2]; d = +a[3]; }
+    else { a = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/.exec(v); if (!a) return null; d = +a[1]; m = +a[2]; y = +a[3]; if (y < 100) y += (y > 30 ? 1900 : 2000); }
+  }
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return y + '-' + pad(m) + '-' + pad(d);
+}
+function events() {
+  var o = [], t0 = new Date(), i, j, t, y, ts, e, n;
+  for (i = 0; i < 4; i++) {
+    t = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() + i); y = t.getFullYear(); ts = iso(t);
+    for (j = 0; j < S.emps.length; j++) {
+      e = S.emps[j]; if (e.off) continue;
+      if (occ(+e.dob.slice(5, 7), +e.dob.slice(8), y) === ts) o.push({ o: i, ts: ts, y: y, k: 'b', n: 0, e: e });
+      n = y - (+e.doj.slice(0, 4));
+      if (occ(+e.doj.slice(5, 7), +e.doj.slice(8), y) === ts && n >= 1) o.push({ o: i, ts: ts, y: y, k: 'a', n: n, e: e });
+    }
+  }
+  return o;
+}
+function status(v) { return !v.e.email ? 'No email' : (S.sent[v.e.id + '|' + v.k + '|' + v.y] ? 'Sent' : 'Pending'); }
+function lab(v) { return v.o === 0 ? 'Today' : (v.o === 1 ? 'Tomorrow' : new Date(v.ts + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })); }
+function render() {
+  EVL = events();
+  var act = 0, i, h = '', v, st;
+  for (i = 0; i < S.emps.length; i++) { if (!S.emps[i].off) act++; }
+  $('inf').innerHTML = act + ' active employees. Today\u2019s pending mails are pre-ticked.';
+  $('cnt').innerHTML = act + ' active employees stored.';
+  if (!EVL.length) h = '<p class="mut">No birthdays or anniversaries in the next 3 days (or no data uploaded yet).</p>';
+  for (i = 0; i < EVL.length; i++) {
+    v = EVL[i]; st = status(v);
+    h += '<div class="row"><input type="checkbox" class="pk" data-i="' + i + '"' + (v.o === 0 && st === 'Pending' ? ' checked' : '') + '>' +
+      '<div class="rt"><b>' + esc(v.e.name) + '</b><br><span class="mut">' + lab(v) + ' - ' + (v.k === 'b' ? 'Birthday' : 'Work anniversary, ' + v.n + (v.n === 1 ? ' year' : ' years')) + '</span><br>' +
+      '<span class="' + (st === 'Sent' ? 'ok' : (st === 'No email' ? 'er' : 'mut')) + '">' + st + '</span></div>' +
+      '<button class="sm" data-o="' + i + '">Open</button></div>';
+  }
+  $('list').innerHTML = h;
+}
+
+/* ---------- mail ---------- */
+function imgUrl(v) {
+  var u = v.k === 'b' ? BASE + '/cake.png' : (v.n <= 100 ? BASE + '/' + v.n + '.png' : '');
+  if (u && S.cfg.ver) u += '?v=' + encodeURIComponent(S.cfg.ver);
+  return u;
+}
+var FONTLIST = ['Calibri', 'Arial', 'Verdana', 'Tahoma', 'Segoe UI', 'Trebuchet MS', 'Georgia', 'Cambria', 'Times New Roman', 'Monotype Corsiva', 'Lucida Calligraphy', 'Palace Script MT', 'Edwardian Script ITC', 'Brush Script MT', 'Matura MT Script Capitals', 'Segoe Script', 'Mistral', 'French Script MT', 'Algerian', 'Bernard MT Condensed', 'Copperplate Gothic Bold', 'Harlow Solid Italic', 'Vivaldi', 'Viner Hand ITC'];
+var SANS = { 'Calibri': 'Calibri,Arial,sans-serif', 'Arial': 'Arial,Helvetica,sans-serif', 'Verdana': 'Verdana,Geneva,sans-serif', 'Tahoma': 'Tahoma,Arial,sans-serif', 'Segoe UI': "'Segoe UI',Arial,sans-serif", 'Trebuchet MS': "'Trebuchet MS',Arial,sans-serif", 'Georgia': 'Georgia,serif', 'Cambria': 'Cambria,Georgia,serif', 'Times New Roman': "'Times New Roman',Times,serif" };
+function fontStack(n) {
+  n = trim(n || '').replace(/['"<>;]/g, '');
+  if (!n) return SANS.Calibri;
+  return SANS[n] || ("'" + n + "',Georgia,serif");
+}
+function okc(c) { return /^#[0-9a-fA-F]{6}$/.test(trim(c || '')); }
+function colr(c, d) { return okc(c) ? trim(c) : d; }
+function ord(n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+function content(v) {
+  var L = S.cfg, b = v.k === 'b', full = trim(v.e.name), fn = full.split(/\s+/)[0] || '', dept = trim(v.e.dept || ''), yt = v.n + (v.n === 1 ? ' year' : ' years'), img = imgUrl(v);
+  var al = L.ali === 'left' ? 'left' : 'center', mw = L.mw === '100%' ? '100%' : (+L.mw || 600), bg = okc(L.mbg) ? trim(L.mbg) : '', pad = bg ? 20 : 0, pw = b ? (+L.pw || 250) : (+L.apw || 600), ext = 'png';
+  var cols = { A: colr(L.cA, '#BF9000'), B: colr(L.cB, '#000000'), C: colr(L.cC, '#548235') };
+  var hf = fontStack(b ? L.hf : L.ahf), hz = +(b ? L.hz : L.ahz) || 18, hcap = (b ? L.hcap : L.ahcap) === 'y', hbold = (b ? L.hbold : L.ahbold) === 'y', hital = (b ? L.hital : L.ahital) === 'y';
+  var bff = fontStack(L.bf), bz = +L.bz || 10, bc = colr(L.bc, '#000000'), bi = L.bi === 'y';
+  function rp(t, k, val) { return t.replace(new RegExp('\\{' + k + '\\}', 'g'), function () { return val; }); }
+  function r(t) { t = rp(t, 'first_name', fn); t = rp(t, 'name', full); t = rp(t, 'years_text', yt); t = rp(t, 'years', v.n); t = rp(t, 'ordinal', ord(v.n)); return rp(t, 'department', dept); }
+  function lines(t, mode) {
+    var a = String(t).split(/\r?\n/), o = '', i, ln, m, txt, css;
+    for (i = 0; i < a.length; i++) {
+      ln = a[i];
+      if (!trim(ln)) { if (mode === 'sig') continue; o += '<p align="' + al + '" style="margin:0;font-size:' + bz + 'pt">&nbsp;</p>'; continue; }
+      if (!dept && /\{department\}/.test(ln)) continue;
+      if (mode === 'sig') {
+        css = 'font-family:' + fontStack(L.sf) + ';font-size:' + (+L.sz || 11) + 'pt;color:' + colr(L.sc, '#1F497D');
+        o += '<p align="' + (L.sa === 'center' ? 'center' : 'left') + '" style="margin:0;' + css + '">' + esc(r(ln)) + '</p>';
+        continue;
+      }
+      m = /^\s*\[([ABC])\]\s*/.exec(ln);
+      if (m) {
+        txt = r(ln.slice(m[0].length)); if (hcap) txt = txt.toUpperCase();
+        css = 'font-family:' + hf + ';font-size:' + hz + 'pt;color:' + cols[m[1]] + ';font-weight:' + (hbold ? 'bold' : 'normal') + ';font-style:' + (hital ? 'italic' : 'normal');
+      } else {
+        txt = r(ln);
+        css = 'font-family:' + bff + ';font-size:' + bz + 'pt;color:' + bc + ';font-style:' + (bi ? 'italic' : 'normal');
+      }
+      o += '<p align="' + al + '" style="margin:0;' + css + '">' + esc(txt) + '</p>';
+    }
+    return o;
+  }
+  var gap = '<p align="' + al + '" style="margin:0;font-size:' + bz + 'pt">&nbsp;</p>';
+  var sig = lines(L.sgn || '', 'sig');
+  var inner = lines(b ? L.bmsg : L.amsg, 'body') + (img ? gap + '<p align="' + al + '" style="margin:0"><img src="cid:wish.' + ext + '" width="' + pw + '" border="0" alt=""></p>' + gap : '');
+  var useBox = bg || mw !== '100%';
+  return {
+    ext: ext, subj: r(b ? L.bsub : L.asub).replace(/\(\s*(Department)?\s*\)/g, '').replace(/\s+$/, ''), img: img,
+    html: (useBox ? '<table width="' + mw + '" cellpadding="' + pad + '" cellspacing="0" border="0" align="' + al + '"><tr><td align="' + al + '"' + (bg ? ' bgcolor="' + bg + '" style="background-color:' + bg + '"' : '') + '>' + inner + '</td></tr></table>' : inner) + (sig ? gap + sig : '')
+  };
+}
+function opts() { return { test: $('tm').checked, te: trim($('te').value), cc: splitMail($('cc').value), mg: $('mg').checked, ms: $('ms').checked }; }
+function openMail(v, o) {
+  var c = content(v), l = [], p;
+  if (!o.test) { l = o.cc.slice(); if (o.mg && v.e.mgr) l = l.concat(splitMail(v.e.mgr)); l = uniq(l); }
+  p = { toRecipients: [o.test ? o.te : v.e.email], subject: (o.test ? '[TEST] ' : '') + c.subj, htmlBody: c.html };
+  if (l.length) p.ccRecipients = l;
+  if (c.img) p.attachments = [{ type: 'file', name: 'wish.' + c.ext, url: c.img, isInline: true }];
+  Office.context.mailbox.displayNewMessageForm(p);
+  if (!o.test && o.ms) S.sent[v.e.id + '|' + v.k + '|' + v.y] = 1;
+}
+function checkTest(o) {
+  if (o.test && o.te.indexOf('@') < 0) { msg('Type your own email address for test mode.', 0); return false; }
+  if (o.test) S.cfg.test = o.te;
+  return true;
+}
+function openOne(i) {
+  var v = EVL[i], o = opts();
+  if (!checkTest(o)) return;
+  if (!o.test && !v.e.email) { msg('No email address for ' + v.e.name + '.', 0); return; }
+  try { openMail(v, o); save(); render(); msg('Mail opened for ' + v.e.name + '. Check it and press Send.', 1); }
+  catch (x) { msg('Could not open the mail: ' + x.message + ' (open this panel from Outlook).', 0); }
+}
+function openTicked() {
+  var o = opts(), boxes = document.querySelectorAll('.pk'), picks = [], i;
+  for (i = 0; i < boxes.length; i++) { if (boxes[i].checked) picks.push(EVL[+boxes[i].getAttribute('data-i')]); }
+  if (!picks.length) { msg('Tick at least one person.', 0); return; }
+  if (!checkTest(o)) return;
+  var n = 0, skip = [];
+  (function next(k) {
+    if (k >= picks.length) {
+      save(); render();
+      msg(n + ' mail(s) opened' + (skip.length ? '. Skipped (no email): ' + skip.join(', ') : '') + '. Check each one and press Send.', 1);
+      return;
+    }
+    var v = picks[k];
+    if (!o.test && !v.e.email) { skip.push(v.e.name); next(k + 1); return; }
+    try { openMail(v, o); n++; } catch (x) { msg('Could not open the mail for ' + v.e.name + ': ' + x.message, 0); }
+    setTimeout(function () { next(k + 1); }, 900);
+  })(0);
+}
+
+/* ---------- data ---------- */
+function imp() {
+  var f = $('xf').files[0];
+  if (!f) { msg('Choose an Excel file first.', 0); return; }
+  if (typeof XLSX === 'undefined') { msg('The Excel reader did not load. Check that xlsx.full.min.js is on GitHub.', 0); return; }
+  var rd = new FileReader();
+  rd.onload = function () {
+    try {
+      var wb = XLSX.read(rd.result, { type: 'array', cellDates: true }), rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: true, defval: '' }), rs = [], i, k, r, o, need, miss = [], seen = {}, bad = 0, cnt = 0, wd = 0, idx, e, j;
+      if (!rows.length) { msg('The file has no rows.', 0); return; }
+      for (i = 0; i < rows.length; i++) { r = {}; for (k in rows[i]) { r[k.toLowerCase().replace(/[^a-z]/g, '')] = rows[i][k]; } rs.push(r); }
+      need = ['empid', 'name', 'email', 'dob', 'doj'];
+      for (i = 0; i < need.length; i++) { if (!(need[i] in rs[0])) miss.push(need[i]); }
+      if (miss.length) { msg('Missing column(s): ' + miss.join(', ') + '. Use: Emp ID, Name, Email, DOB, DOJ.', 0); return; }
+      for (i = 0; i < rs.length; i++) {
+        r = rs[i]; var id = trim(r.empid), dob = pd(r.dob), doj = pd(r.doj);
+        if (!id || !dob || !doj) { bad++; continue; }
+        e = { id: id, name: trim(r.name), email: trim(r.email), dob: dob, doj: doj, dept: trim(r.department || r.dept || r.departmentname || r.team || r.function || ''), mgr: trim(r.manageremail || ''), off: false };
+        idx = -1; for (j = 0; j < S.emps.length; j++) { if (S.emps[j].id === id) idx = j; }
+        if (idx >= 0) S.emps[idx] = e; else S.emps.push(e);
+        if (e.dept) wd++;
+        if (!seen[id]) { seen[id] = 1; cnt++; }
+      }
+      if ($('off').checked) { for (j = 0; j < S.emps.length; j++) { if (!seen[S.emps[j].id]) S.emps[j].off = true; } }
+      if (save()) { render(); msg('Imported ' + cnt + ' employees (department found for ' + wd + ')' + (bad ? '; ' + bad + ' row(s) skipped (bad dates or empty Emp ID)' : '') + '.', 1); }
+    } catch (x) { msg('Could not read the file: ' + x.message, 0); }
+  };
+  rd.readAsArrayBuffer(f);
+}
+function removeTest() { var o = [], i; for (i = 0; i < S.emps.length; i++) { if (S.emps[i].id.indexOf('TEST') !== 0) o.push(S.emps[i]); } S.emps = o; }
+function testData() {
+  var t = new Date();
+  function d(off, yb) { var x = new Date(t.getFullYear(), t.getMonth(), t.getDate() + off); return occ(x.getMonth() + 1, x.getDate(), x.getFullYear() - yb); }
+  var R = [['Aarav Mehta', d(0, 30), d(150, 7)], ['Priya Nair', d(90, 27), d(0, 5)], ['Rohan Desai', d(1, 34), d(160, 3)], ['Sneha Kulkarni', d(100, 26), d(1, 1)], ['Vikram Joshi', d(2, 41), d(2, 10)], ['Neha Patil', d(110, 45), d(3, 25)], ['Amit Shah', d(3, 38), d(170, 12)], ['Kavita Rao', d(0, 29), d(180, 4)], ['Rahul Sharma', d(120, 28), d(200, 6)]], i;
+  removeTest();
+  for (i = 0; i < R.length; i++) {
+    S.emps.push({ id: 'TEST0' + (i + 1), name: R[i][0], email: i === 7 ? '' : R[i][0].toLowerCase().replace(' ', '.') + '@example.com', dob: R[i][1], doj: R[i][2], dept: ['Sales','Finance','Network','HR','Operations','Accounts','Sales','IT','Finance'][i], mgr: 'manager@example.com', off: false });
+  }
+}
+
+/* ---------- screens ---------- */
+var SW_A = ['#BF9000', '#C55A11', '#7B1E1E', '#1F3864'];
+var SW_B = ['#000000', '#222222', '#4D4B40', '#1F3864'];
+var SW_C = ['#548235', '#1E5631', '#1F3864', '#5B2C83'];
+var SW_T = ['#000000', '#222222', '#4D4B40', '#1F3864'];
+var SW_S = ['#1F497D', '#1F3864', '#000000', '#4D4B40'];
+var SW_BG = ['', '#FFF6E0', '#F4F4F0', '#F5F8D0', '#EAF2FB'];
+function nums(a) { var o = [], i; for (i = 0; i < a.length; i++) o.push([String(a[i]), String(a[i])]); return o; }
+var YN = [['y', 'Yes'], ['n', 'No']];
+var LASTP = '';
+var FL = [
+  { t: 'h', l: 'Mail text' },
+  { t: 'n', l: 'Start a line with [A], [B] or [C] to make it a big heading line in colour A, B or C. A line with no code is small body text. An empty line leaves a gap. Words you can use: {name} {first_name} {years} {years_text} {ordinal} {department}. Lines with {department} are skipped if the Excel has no department.' },
+  { k: 'cc', l: 'Default CC (optional)', t: 'i' },
+  { k: 'ver', l: 'Image version (change this number after you replace a picture on GitHub)', t: 'i' },
+  { k: 'bsub', l: 'Birthday subject', t: 'i' }, { k: 'bmsg', l: 'Birthday message', t: 't', rows: 8 },
+  { k: 'asub', l: 'Anniversary subject', t: 'i' }, { k: 'amsg', l: 'Anniversary message', t: 't', rows: 14 },
+  { k: 'sgn', l: 'Signature (leave empty if Outlook adds your signature by itself)', t: 't', rows: 4 },
+  { t: 'h', l: 'Layout' },
+  { k: 'ali', l: 'Alignment of text and picture', t: 's', o: [['center', 'Center'], ['left', 'Left']] },
+  { k: 'mw', l: 'Mail width (Full window = plain text like your old mails. A fixed width puts the text inside a box in Outlook)', t: 's', o: [['100%', 'Full window width'], ['800', '800 px'], ['700', '700 px'], ['600', '600 px'], ['500', '500 px']] },
+  { k: 'pw', l: 'Birthday picture width (px)', t: 's', o: nums([150, 200, 250, 300, 400, 500, 600]) },
+  { k: 'apw', l: 'Anniversary banner width (px)', t: 's', o: nums([400, 500, 600, 700, 800]) },
+  { k: 'mbg', l: 'Mail background colour (blank = none. A colour puts the text inside a box)', t: 'c', sw: SW_BG },
+  { t: 'h', l: 'Heading colours' },
+  { k: 'cA', l: 'Colour A (gold in your old mails)', t: 'c', sw: SW_A },
+  { k: 'cB', l: 'Colour B (black)', t: 'c', sw: SW_B },
+  { k: 'cC', l: 'Colour C (green)', t: 'c', sw: SW_C },
+  { t: 'h', l: 'Birthday heading lines' },
+  { k: 'hf', l: 'Font', t: 'f' }, { k: 'hz', l: 'Size (pt)', t: 's', o: nums([12, 14, 16, 18, 20, 22, 24, 26, 28]) },
+  { k: 'hcap', l: 'All capital letters', t: 's', o: YN }, { k: 'hbold', l: 'Bold', t: 's', o: YN }, { k: 'hital', l: 'Italic', t: 's', o: YN },
+  { t: 'h', l: 'Anniversary heading lines' },
+  { k: 'ahf', l: 'Font', t: 'f' }, { k: 'ahz', l: 'Size (pt)', t: 's', o: nums([12, 14, 16, 18, 20, 22, 24, 26, 28]) },
+  { k: 'ahcap', l: 'All capital letters', t: 's', o: YN }, { k: 'ahbold', l: 'Bold', t: 's', o: YN }, { k: 'ahital', l: 'Italic', t: 's', o: YN },
+  { t: 'h', l: 'Body text (small lines)' },
+  { k: 'bf', l: 'Font', t: 'f' }, { k: 'bz', l: 'Size (pt)', t: 's', o: nums([9, 10, 11, 12, 14]) },
+  { k: 'bc', l: 'Colour', t: 'c', sw: SW_T }, { k: 'bi', l: 'Italic', t: 's', o: YN },
+  { t: 'h', l: 'Signature style' },
+  { k: 'sf', l: 'Font', t: 'f' }, { k: 'sz', l: 'Size (pt)', t: 's', o: nums([9, 10, 11, 12]) },
+  { k: 'sc', l: 'Colour', t: 'c', sw: SW_S }, { k: 'sa', l: 'Alignment', t: 's', o: [['left', 'Left'], ['center', 'Center']] }
+];
+function applyForm() {
+  var els = document.querySelectorAll('[data-k]'), j;
+  for (j = 0; j < els.length; j++) { S.cfg[els[j].getAttribute('data-k')] = els[j].value; }
+}
+function sampleV(k) { return { k: k, n: k === 'a' ? 3 : 0, y: 0, o: 0, e: { id: 'SAMPLE', name: 'Sagar Ghadigaonkar', email: '', mgr: '', dept: 'Network' } }; }
+function preview(k) {
+  LASTP = k;
+  var c = content(sampleV(k));
+  $('pv').innerHTML = '<div class="mut" style="zoom:2">Subject: ' + esc(c.subj) + '</div>' + c.html.replace(/cid:wish\.\w+/, c.img || '');
+}
+function readForm() { applyForm(); if (LASTP) preview(LASTP); }
+function sampleMail(k) {
+  applyForm(); save();
+  var te = trim($('te').value);
+  if (te.indexOf('@') < 0) { msg('Type your own email address in the Today tab (test box) first.', 0); return; }
+  try { openMail(sampleV(k), { test: true, te: te, cc: [], mg: false, ms: false }); msg('Sample mail opened. Check how it looks in Outlook.', 1); }
+  catch (x) { msg('Could not open the mail: ' + x.message, 0); }
+}
+function buildSettings() {
+  var h = '', i, j, f, els;
+  for (i = 0; i < FL.length; i++) {
+    f = FL[i];
+    if (f.t === 'h') { h += '<h4>' + f.l + '</h4>'; continue; }
+    if (f.t === 'n') { h += '<div class="mut">' + esc(f.l) + '</div>'; continue; }
+    h += '<label>' + f.l + '</label>';
+    if (f.t === 't') { h += '<textarea rows="' + (f.rows || 5) + '" data-k="' + f.k + '"></textarea>'; }
+    else if (f.t === 's') {
+      h += '<select data-k="' + f.k + '">';
+      for (j = 0; j < f.o.length; j++) { h += '<option value="' + f.o[j][0] + '">' + f.o[j][1] + '</option>'; }
+      h += '</select>';
+    }
+    else if (f.t === 'f') {
+      h += '<input type="text" data-k="' + f.k + '"><select data-pick="' + f.k + '"><option value="">Pick a font from the list...</option>';
+      for (j = 0; j < FONTLIST.length; j++) { h += '<option value="' + FONTLIST[j] + '">' + FONTLIST[j] + '</option>'; }
+      h += '</select>';
+    }
+    else if (f.t === 'c') {
+      h += '<input type="text" data-k="' + f.k + '" placeholder="#RRGGBB"><div>';
+      for (j = 0; j < f.sw.length; j++) {
+        h += '<button type="button" class="sw" data-for="' + f.k + '" data-c="' + f.sw[j] + '" style="background:' + (f.sw[j] || '#ffffff') + '" title="' + (f.sw[j] || 'None') + '">' + (f.sw[j] ? '' : 'x') + '</button>';
+      }
+      h += '</div>';
+    }
+    else { h += '<input type="text" data-k="' + f.k + '">'; }
+  }
+  $('sf').innerHTML = h;
+  els = document.querySelectorAll('[data-k]');
+  for (i = 0; i < els.length; i++) {
+    els[i].value = S.cfg[els[i].getAttribute('data-k')];
+    els[i].onchange = readForm; els[i].onkeyup = readForm;
+  }
+  els = document.querySelectorAll('[data-pick]');
+  for (i = 0; i < els.length; i++) {
+    els[i].onchange = function () {
+      if (!this.value) return;
+      document.querySelector('[data-k="' + this.getAttribute('data-pick') + '"]').value = this.value;
+      readForm();
+    };
+  }
+  $('sf').onclick = function (ev) {
+    var t = ev.target || ev.srcElement, k = t.getAttribute && t.getAttribute('data-for'), inp;
+    if (k) { inp = document.querySelector('[data-k="' + k + '"]'); inp.value = t.getAttribute('data-c'); readForm(); }
+  };
+}
+function resetLook() {
+  var k;
+  for (k in DEF) { if (k !== 'cc' && k !== 'test' && k !== 'ver') S.cfg[k] = DEF[k]; }
+  buildSettings(); save(); if (LASTP) preview(LASTP);
+  msg('Mail text and look are back to the COMnet defaults.', 1);
+}
+function imgs() {
+  var n = +$('pn').value || 1, q = S.cfg.ver ? '?v=' + encodeURIComponent(S.cfg.ver) : '';
+  $('pm').innerHTML = '';
+  $('ci').onerror = function () { $('pm').innerHTML += 'Cake picture NOT found on GitHub: ' + esc(this.src) + '<br>'; };
+  $('pi').onerror = function () { $('pm').innerHTML += 'Year picture NOT found on GitHub: ' + esc(this.src) + '<br>'; };
+  $('ci').src = BASE + '/cake.png' + q;
+  $('pi').src = BASE + '/' + (n > 100 ? 100 : n) + '.png' + q;
+}
+function init() {
+  load();
+  buildSettings();
+  $('cc').value = S.cfg.cc; $('te').value = S.cfg.test;
+  var tabs = document.querySelectorAll('.tabs button'), i;
+  for (i = 0; i < tabs.length; i++) {
+    tabs[i].onclick = function () {
+      var t = this.getAttribute('data-t'), b = document.querySelectorAll('.tabs button'), s = document.querySelectorAll('.sec'), j;
+      for (j = 0; j < b.length; j++) { b[j].className = b[j].getAttribute('data-t') === t ? 'on' : ''; }
+      for (j = 0; j < s.length; j++) { s[j].className = s[j].id === 's' + t ? 'sec on' : 'sec'; }
+      if (t === '3') imgs();
+    };
+  }
+  $('list').onclick = function (ev) { var t = ev.target || ev.srcElement, o = t.getAttribute && t.getAttribute('data-o'); if (o !== null && o !== undefined) openOne(+o); };
+  $('go').onclick = openTicked;
+  $('imp').onclick = imp;
+  $('tm').onchange = function () { $('tel').style.display = $('tm').checked ? '' : 'none'; $('warn').style.display = $('tm').checked ? 'none' : ''; };
+  $('lt').onclick = function () { testData(); save(); render(); msg('Loaded 9 test employees. Open the Today tab.', 1); };
+  $('rt').onclick = function () { removeTest(); save(); render(); msg('Test employees removed.', 1); };
+  $('cs').onclick = function () { S.sent = {}; save(); render(); msg('Sent history cleared.', 1); };
+  $('pn').onchange = imgs; $('pn').onkeyup = imgs;
+  $('ss').onclick = function () { applyForm(); if (save()) msg('Settings saved.', 1); };
+  $('rs').onclick = resetLook;
+  $('pb').onclick = function () { applyForm(); preview('b'); };
+  $('pa').onclick = function () { applyForm(); preview('a'); };
+  $('sb').onclick = function () { sampleMail('b'); };
+  $('sa').onclick = function () { sampleMail('a'); };
+  render();
+}
+if (window.Office && Office.onReady) { Office.onReady(function () { init(); }); } else { init(); }
+</script>
+</body>
+</html>
